@@ -24,8 +24,8 @@ using Regress: Regress, OLSMatrixEstimator, IVMatrixEstimator, ols, iv, TSLS, LI
     VcovSpec, LagTerm, lags, fe, first_stage, weakivtest
 using CovarianceMatrices: CovarianceMatrices, CR, CR0, CR1, CR2, CR3, Cluster, Clustering,
     DriscollKraay, EWC, HAC, HC1, HR, HR0, HR1, Fixed, Uncorrelated, Bartlett, Parzen,
-    QuadraticSpectral, Truncated, TukeyHanning, aVar, bandwidth, bread, clusters, mask,
-    momentmatrix, residual_adjustment, timekernel, timeindex, unitindex
+    QuadraticSpectral, Truncated, TukeyHanning, aVar, bandwidth, bread, clusters,
+    information, mask, momentmatrix, residual_adjustment, timekernel, timeindex, unitindex
 using Statistics: mean, quantile, std, var
 using Random: AbstractRNG, Xoshiro, default_rng, randn!
 using Distributions: Chisq, FDist, Normal, TDist, ccdf
@@ -1961,6 +1961,7 @@ _moment_estimator(k, V) = k
 _moment_estimator(::Union{HR, Uncorrelated}, V) = HR0()
 _moment_estimator(k::CR, V) = CR0(clusters(k))
 _moment_estimator(k::HAC, V) = _fixed_bandwidth(k, V)
+_moment_estimator(::EWC, V) = EWC(information(V).B)
 function _moment_estimator(k::DriscollKraay, V)
     return DriscollKraay(_fixed_bandwidth(timekernel(k), V), timeindex(k), unitindex(k))
 end
@@ -2215,7 +2216,9 @@ quantile of the reference distribution of the t-statistic:
 - `EWC(B)`: Student-t with `B` degrees of freedom. With a fixed number `B` of cosine
   basis functions the EWC t-statistic is t-distributed with `B` degrees of freedom in
   the limit, and normal critical values undercover (Lazarus, Lewis, Stock and Watson
-  2018, "HAR Inference: Recommendations for Practice", JBES).
+  2018, "HAR Inference: Recommendations for Practice", JBES). `EWC()`, which chooses
+  `B` from the number of observations of each horizon, is an `ArgumentError`: use
+  `EWC(ewc_bandwidth(lp))` to hold one `B` across horizons.
 - every other estimator (HC/HR, HAC kernels, clustered, Driscoll-Kraay, VARHAC):
   standard normal.
 
@@ -2223,7 +2226,7 @@ Every confidence bound the package reports ([`summarize`](@ref), [`as_irf_result
 and the plots) uses this value.
 """
 critical_value(estimator, level::Real) = quantile(Normal(), (1 + level) / 2)
-critical_value(estimator::EWC, level::Real) = quantile(TDist(estimator.B), (1 + level) / 2)
+critical_value(estimator::EWC, level::Real) = quantile(TDist(_ewc_B(estimator)), (1 + level) / 2)
 
 # Response path, standard errors and confidence bands for `term` under `normalization`
 # at each level in `coverage`, using the covariance estimator stored in `lp` and its

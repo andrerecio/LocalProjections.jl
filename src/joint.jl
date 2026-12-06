@@ -69,6 +69,7 @@ function _check_joint(lp::AbstractLocalProjection)
                 "kernel HAC and EWC estimators; got $(nameof(typeof(est)))"
         )
     )
+    est isa EWC && _ewc_B(est)
     for m in lp.models
         isempty(m.fe_groups) || throw(
             ArgumentError(
@@ -306,7 +307,7 @@ function jointtest(
     )
     est = _vcov_estimator(lp)
     # An EWC(B) long-run variance has rank at most B
-    est isa EWC && est.B < m && throw(
+    est isa EWC && _ewc_B(est) < m && throw(
         ArgumentError(
             "the fixed-smoothing F test of $m restrictions needs EWC(B) with B ≥ $m " *
                 "(got B = $(est.B)); test fewer horizons or use a larger B"
@@ -323,7 +324,7 @@ function jointtest(
     d = θ .- θ0
     W = dot(d, F \ d)
     if est isa EWC
-        B = est.B
+        B = _ewc_B(est)
         stat = (B - m + 1) / (B * m) * W
         dist, dfden = :F, B - m + 1
         p = ccdf(FDist(m, dfden), stat)
@@ -423,14 +424,15 @@ function _supt_maxabs(R::Symmetric, est, ndraws::Int, rng::AbstractRNG)
     m = size(R, 1)
     T = L * randn(rng, m, ndraws)
     if est isa EWC
+        B = _ewc_B(est)
         S = zeros(m, ndraws)
         G = Matrix{Float64}(undef, m, ndraws)
         Ξ = similar(G)
-        for _ in 1:(est.B)
+        for _ in 1:B
             mul!(Ξ, L, randn!(rng, G))
             S .+= Ξ .^ 2
         end
-        T ./= sqrt.(S ./ est.B)
+        T ./= sqrt.(S ./ B)
     end
     return sort!(vec(maximum(abs, T; dims = 1)))
 end

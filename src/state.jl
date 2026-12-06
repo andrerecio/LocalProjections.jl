@@ -249,7 +249,7 @@ function statetest(lp::AbstractLocalProjection; term::Union{Symbol, Nothing} = n
     end
     stat = (diff ./ se) .^ 2
     estimator = _vcov_estimator(lp)
-    dist = estimator isa EWC ? FDist(1, estimator.B) : Chisq(1)
+    dist = estimator isa EWC ? FDist(1, _ewc_B(estimator)) : Chisq(1)
     pvalue = [isnan(w) ? NaN : ccdf(dist, w) for w in stat]
     return StateTestResult(base, st.labels, collect(0:lp.horizon), diff, se, stat, pvalue)
 end
