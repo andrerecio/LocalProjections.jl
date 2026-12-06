@@ -5,6 +5,20 @@
 # through `_irf_result`, which asks it.
 # ============================================================================
 
+# `B` of an `EWC` estimator. `EWC()` (CovarianceMatrices 0.34) chooses `B` from the
+# number of observations of each fit, so each horizon would have its own reference
+# distribution; the package's EWC bands and tests hold one `B` across horizons.
+function _ewc_B(est::EWC)
+    est.B === nothing && throw(
+        ArgumentError(
+            "`EWC()` chooses the number of cosine terms B from the observations of each " *
+                "horizon; bands and tests across horizons need one B: use " *
+                "`EWC(ewc_bandwidth(lp))` or `EWC(B)`"
+        )
+    )
+    return est.B
+end
+
 """
     ewc_bandwidth(T₀::Integer) -> Int
     ewc_bandwidth(lp::AbstractLocalProjection) -> Int

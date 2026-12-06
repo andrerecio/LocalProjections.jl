@@ -68,6 +68,33 @@ end
     @test s.upper ≈ coefpath(ri) .+ tcrit .* stderror(ri)
 end
 
+@testitem "EWC() without B: standard errors only" tags = [:ewc, :vcov, :joint, :state, :api] begin
+    using LocalProjections
+    using DataFrames, Test
+    using CovarianceMatrices: EWC
+
+    n = 200
+    df = DataFrame(x = randn(n), y = randn(n), s = rand(n) .> 0.5)
+    r = lp(@formula(leads(y) ~ x + lags(y, 2)), df; horizon = 4)
+
+    # CovarianceMatrices 0.34's EWC() chooses B from each horizon's observations, so
+    # each horizon would have its own t_B: standard errors work, inference across
+    # horizons asks for one B
+    re = r + vcov(EWC())
+    @test all(isfinite, stderror(re; term = :x))
+    @test_throws "EWC(ewc_bandwidth(lp))" summarize(re)
+    @test_throws "EWC(ewc_bandwidth(lp))" as_irf_result(re)
+    @test_throws "EWC(ewc_bandwidth(lp))" jointtest(re; term = :x)
+    @test_throws "EWC(ewc_bandwidth(lp))" jointvcov(re; term = :x)
+    @test_throws "EWC(ewc_bandwidth(lp))" summarize(re; bands = :supt)
+    rs = lp(@formula(leads(y) ~ x + lags(y, 2)), df; horizon = 4, state = :s) + vcov(EWC())
+    @test_throws "EWC(ewc_bandwidth(lp))" statetest(rs)
+
+    # UnitStd() moments use the B each horizon's fit recorded
+    B = ewc_bandwidth(r)
+    @test all(isfinite, summarize(r + vcov(EWC(B)); normalization = UnitStd()).se)
+end
+
 @testitem "EWC covariance matches the cosine-projection formula" tags = [
     :ewc, :vcov, :verification,
 ] begin

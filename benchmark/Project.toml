@@ -13,6 +13,6 @@ LocalProjections = { path = ".." }
 [compat]
 AirspeedVelocity = "0.6"
 BenchmarkTools = "1"
-CovarianceMatrices = "0.33"
+CovarianceMatrices = "0.34"
 DataFrames = "1"
 StableRNGs = "1"

@@ -799,9 +799,11 @@ methods for the same results.
     `ivreg2, robust` and `harreg` apply none. `lp_result + vcov(estimator)`
     cannot pass `dofadjust`; use `vcov(estimator, horizonmodel(lp_result, h);
     dofadjust = false)` per horizon.
-  - **Regress.jl version.** The package follows Regress.jl's `main` branch and
-    needs commit `c7957a01` (2026-10-24) or later, which compat cannot express
-    because the version is still 0.3.0.
+  - **Regress.jl version.** The package follows Regress.jl's `main` branch,
+    version 0.4 (with CovarianceMatrices.jl 0.34).
+  - **`EWC()` without `B`.** CovarianceMatrices.jl 0.34 lets `EWC()` choose `B`
+    from each fit's observations. Its standard errors work, but bands and tests
+    across horizons need one `B`: use `EWC(ewc_bandwidth(lp_result))`.
 
 The mathematical background, the mapping to the reference MATLAB
 implementation, and the audit behind these notes are in
