@@ -210,6 +210,76 @@ change them. Joint inference covers OLS and IV projections on a single time seri
 with HC0–HC5, kernel HAC or EWC estimators; panels, `fe()` and cluster or
 Driscoll–Kraay estimators throw.
 
+## Weak Instruments: Anderson–Rubin Sets
+
+The band `coef ± c * se` of an IV projection (`lpiv`) relies on a strong first stage.
+With a weak instrument the IV estimate is biased towards OLS and far from normal, and
+the band undercovers. The Anderson–Rubin set avoids the problem by never dividing by
+the first stage: a value ``b`` belongs to it when the instruments do not explain
+``y_{t+h} - b\,x_t`` given the controls. Its coverage is `level` whatever the strength
+of the instruments, and Stock and Watson (2018) recommend it for local projections
+with an external instrument.
+
+```@example infer
+rng = Xoshiro(7)
+z, u = randn(rng, n), randn(rng, n)
+v = randn(rng, n) .+ 0.8 .* u
+iv_df = DataFrame(z = z, x = 0.6 .* z .+ v, x_weak = 0.12 .* z .+ v)
+iv_df.y = cumsum(0.5 .* iv_df.x .+ u)
+iv_df.y_weak = cumsum(0.5 .* iv_df.x_weak .+ u)
+
+iv_strong = lpiv(TSLS(), @formula(leads(y) ~ (x ~ z) + lags(y, 1)), iv_df; horizon=8) +
+    vcov(Bartlett(4))
+arconfint(iv_strong; level=0.90)
+```
+
+`arconfint` returns one set per horizon, under the stored estimator (or
+`arconfint(lpiv, estimator)`). With a strong instrument it is an interval close to the
+usual one; `bands = :ar` puts it in `summarize`, `plot`, `irfplot` and
+`as_irf_result`:
+
+```@example infer
+summarize(iv_strong; level=0.90, bands=:ar)
+```
+
+The set is bounded exactly when the instruments are significant in the first stage
+at the same level. When they are not, the data cannot rule out arbitrarily large
+values, and the set says so: it is the whole real line, or everything outside an
+interval (`shape` is `:line` or `:rays`).
+
+```@example infer
+iv_weak = lpiv(TSLS(), @formula(leads(y_weak) ~ (x_weak ~ z) + lags(y_weak, 1)), iv_df;
+    horizon=8) + vcov(Bartlett(4))
+arconfint(iv_weak; level=0.90)
+```
+
+A band shows such a set as its smallest enclosing interval, with infinite bounds, and
+a plot draws nothing at those horizons; `summarize` and the plots warn when that
+happens. `artest` is the test behind the sets, for any hypothesized `value` (a number
+or one per horizon):
+
+```@example infer
+artest(iv_strong; value=0.5)
+```
+
+There are two forms of the statistic, which agree in large samples under the null
+hypothesis. `variant = :wald` (the default, `bands = :ar`) is the Wald statistic of
+the instruments in the regression of ``y_{t+h} - b\,x_t`` on controls and instruments,
+with Regress.jl's conventions; it is the "Anderson–Rubin Wald test" of Stata's `ivreg2`
+up to the factor ``n/(n-K)``. `variant = :lm` (`bands = :arlm`) is the score form, with
+the residuals of the regression on the controls alone; it is the default of Stata's
+`weakiv`, and its sets are usually wider.
+
+```@example infer
+arconfint(iv_strong; level=0.90, variant=:lm)
+```
+
+With several instruments the statistic has as many degrees of freedom and also tests
+the overidentifying restrictions, so the set can be empty. Anderson–Rubin sets cover
+one endogenous regressor, any IV estimator (the set does not depend on it), panels,
+`fe()`, state dependence (one regime's coefficient) and HC, kernel HAC, `EWC(B)`,
+cluster and Driscoll–Kraay estimators.
+
 ## Plotting IRFs
 
 Using Plots.jl with our plot recipes:
@@ -237,6 +307,12 @@ plot(lp_result, HC1();
 
 ```@example infer
 plot(lp_result, HC1(); levels=[0.90], bands=:supt, title="90% sup-t band")
+```
+
+### Anderson–Rubin Bands
+
+```@example infer
+plot(iv_strong; levels=[0.68, 0.90], bands=:ar, title="Anderson–Rubin bands")
 ```
 
 ### Comparing Variance Estimators

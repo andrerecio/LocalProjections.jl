@@ -221,8 +221,60 @@ The news instrument never clears the critical value of
 below the threshold from horizon `{julia} weak_from` on. At $h = 0$ its
 instrument *is* the regressor: the regression treats it as exogenous, there is
 no first stage to test (`weakivtest` returns `nothing`), and the figure omits
-that point. Ramey and Zubairy respond to weak instruments with
-Anderson–Rubin inference, which the package does not implement yet.
+that point.
+
+### Anderson–Rubin confidence sets
+
+Ramey and Zubairy respond to weak instruments with Anderson–Rubin inference
+(`jordagk_ar.do`). A multiplier $m$ is in the Anderson–Rubin set when the
+instrument does not explain $\sum_j y_{t+j} - m \sum_j g_{t+j}$ given the
+controls: a test that never divides by the first stage, so its size does not
+depend on the strength of the instrument. `arconfint` inverts it at every
+horizon, exactly rather than on a grid:
+
+```{julia}
+ar_news = arconfint(mult_news, hac; level = 0.90)
+```
+
+```{julia}
+#| echo: false
+#| output: false
+s_ar = summarize(mult_news, hac; level = 0.90)
+t_one = artest(mult_news, hac; value = 1)
+below_one = findfirst(h -> all(ar_news.upper[(h + 1):end] .< 1), 0:20) - 1
+```
+
+With one instrument the set always contains the IV estimate, and it is bounded
+exactly when the first stage is significant at the same level, as it is here
+at every horizon. On impact the set is
+[`{julia} f2(ar_news.lower[1])`, `{julia} f2(ar_news.upper[1])`] against a
+usual band of [`{julia} f2(s_ar.lower[1])`, `{julia} f2(s_ar.upper[1])`]; at
+two years it is [`{julia} f2(ar_news.lower[9])`, `{julia} f2(ar_news.upper[9])`]
+against [`{julia} f2(s_ar.lower[9])`, `{julia} f2(s_ar.upper[9])`]. The sets
+lie a little above the usual bands and are wider where the instrument is
+weakest, but the conclusion stands: from horizon `{julia} below_one` on they
+exclude a multiplier of one (the Anderson–Rubin p-value of $m = 1$ at two years
+is `{julia} f3(t_one.pvalue[9])`). `summarize` and the plots report the same
+sets with `bands = :ar`:
+
+```{julia}
+s_news_ar = summarize(mult_news, hac; level = 0.90, bands = :ar);
+```
+
+```{julia}
+#| echo: false
+#| fig-cap: "One-step cumulative multiplier, news shock: the usual 90% band and the 90% Anderson–Rubin band. Newey–West automatic bandwidth; the dotted line is a multiplier of one."
+plot(irfpanel(s_news; title = "News multiplier · usual band", reference = 1.0,
+        xlab = "quarters"),
+    irfpanel(s_news_ar; title = "News multiplier · Anderson–Rubin band",
+        reference = 1.0, xlab = "quarters");
+    layout = (1, 2), size = (900, 300), link = :y, FIGKW...)
+```
+
+`variant = :lm` (`bands = :arlm`) gives the score form of the statistic, the
+default of the Stata command `weakiv` that the authors call; with a fixed
+bandwidth both forms match Stata to about $10^{-11}$, the Wald form up to the
+factor $n/(n-K)$.
 
 ## Bias correction and bootstrap bands
 
