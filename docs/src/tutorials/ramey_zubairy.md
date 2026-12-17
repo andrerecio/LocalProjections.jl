@@ -433,7 +433,7 @@ slack it is between 38 and 1700 from `h = 2` on — the military news that
 identifies the multiplier arrives mostly in slack periods. In both states the
 instrument is weak on impact (effective *F* of about 2 at `h = 0, 1`).
 Ramey and Zubairy report exactly this and respond with Anderson–Rubin
-inference (`jordagk_ar.do`), which is not implemented here.
+inference (`jordagk_ar.do`); see "Anderson–Rubin confidence sets" below.
 
 Both regimes are estimated in one regression. Ramey and Zubairy instead run one
 regression per regime, leaving the other regime's spending out
@@ -450,6 +450,69 @@ One quarter separates this table from the authors' Blanchard–Perotti column:
 (see "The dataset"). Recoding `rz.slack = coalesce.(rz.slack, 1)` reproduces
 their sample; the slack multiplier moves by at most 0.004.
 
+### Anderson–Rubin confidence sets
+
+Where the instrument is weak, the band `multiplier ± c * se` cannot be trusted.
+[`arconfint`](@ref) inverts the Anderson–Rubin test instead: a multiplier `m`
+is in the set when the news shock does not explain ``\sum_j y_{t+j} - m \sum_j
+g_{t+j}`` given the controls, a statement whose size does not depend on the
+first stage.
+
+```julia
+arconfint(news, hac; level = 0.90)                                    # linear
+arconfint(news_s, hac; term = Symbol("cumul(g)_exp"), level = 0.90)   # low unemployment
+arconfint(news_s, hac; term = Symbol("cumul(g)_rec"), level = 0.90)   # slack
+artest(news, hac; value = 1)                                          # H0: multiplier = 1
+
+summarize(news, hac; level = 0.90, bands = :ar)      # the same sets as a band
+plot(news, hac; levels = [0.90], bands = :ar)
+```
+
+90% sets for the news shock, automatic Newey–West bandwidth; the first column
+is the usual band of the linear model:
+
+| h | linear, usual | linear, AR | low unemp., AR | slack, AR |
+|---:|:---:|:---:|:---:|:---:|
+| 0 | [0.771, 1.842] | [0.851, 2.197] | [0.640, 46.77] | (−∞, 1.193] ∪ [5.413, ∞) |
+| 1 | [0.624, 1.495] | [0.659, 1.967] | [0.663, 13.01] | (−∞, −0.372] ∪ [161.8, ∞) |
+| 2 | [0.557, 1.137] | [0.572, 1.322] | [0.630, 463.2] | [−0.738, 0.414] |
+| 4 | [0.513, 0.847] | [0.536, 0.925] | [0.435, 1.002] | [0.196, 0.785] |
+| 8 | [0.568, 0.770] | [0.583, 0.810] | [0.422, 0.801] | [0.468, 0.773] |
+| 12 | [0.633, 0.805] | [0.648, 0.847] | [0.508, 0.933] | [0.533, 0.756] |
+| 16 | [0.638, 0.782] | [0.639, 0.806] | [0.370, 0.917] | [0.576, 0.765] |
+| 20 | [0.640, 0.819] | [0.636, 0.845] | [0.318, 1.021] | [0.601, 0.799] |
+
+The sets tell the same story as the effective *F*. On impact they are very
+wide or unbounded: under slack at `h = 0, 1` the set is everything outside an
+interval, because the first stage is not significant at 10% and no large
+multiplier can be ruled out. In the low-unemployment state it is bounded but
+reaches 463 at `h = 2`. From the first year on the sets are intervals close to
+the usual bands, shifted up a little, and the paper's conclusion survives:
+the linear multiplier is below one from `h = 4` (the Anderson–Rubin p-value of
+a unit multiplier is 0.055 at `h = 4` and 0.009 at `h = 8`), and so is the slack
+multiplier from `h = 2`; in the low-unemployment state a unit multiplier is
+rejected at 10% from `h = 8` to `h = 16` only.
+
+`arconfint` has two forms of the statistic. The default, `variant = :wald`,
+is the Wald statistic of the instrument in the regression of the null-imposed
+response on controls and instrument, the "Anderson–Rubin Wald test" that
+`ivreg2` prints. `variant = :lm` (`bands = :arlm`) is the score form, the
+default of the `weakiv` command that `jordagk_ar.do` calls, whose variance
+comes from the moments ``\tilde z_t(\tilde y_t - m\,\tilde x_t)`` under the
+null, not demeaned. The two agree in large samples, but not here: the news
+variable is zero in most quarters and enormous in a few, so a handful of
+observations carry those moments and the score statistic cannot become large
+for *any* `m`. For the linear model its 90% set at `h = 8` is [0.524, 0.892]
+against [0.583, 0.810]; for the slack regime it is the whole real line at
+every horizon, the statistic never reaching the 10% critical value.
+
+Both forms have been checked against Stata with a fixed bandwidth of 6
+(`ivreg2` and `weakiv` with and without `md`, the linear model, both regimes,
+and the two instruments together): the score statistics agree to about
+``10^{-11}`` and the Wald ones do once multiplied by ``n/(n-K)``, the factor
+Regress.jl applies and Stata does not. With the authors' `bw(auto)` the
+bandwidths of `ivreg2` and Regress.jl differ, as for the standard errors.
+
 ## Caveats
 
 * `varbootstrap` and `biascorrect` do not apply to the multiplier regressions:
@@ -463,9 +526,13 @@ their sample; the slack multiplier moves by at most 0.004.
   the endogenous regressor: Regress.jl then treats the regressor as exogenous,
   so 2SLS is OLS and there is no first stage: `weakivtest(m, 0)` throws and
   `weakivtest(m)` returns `nothing` at that horizon.
+* The Anderson–Rubin sets are for one multiplier at a time. The authors'
+  weak-instrument-robust test of the *difference* between the states
+  (`weakiv ..., strong()` in `jordagk_ar.do`, a subset test with two
+  endogenous regressors) is not implemented; [`statetest`](@ref) is the Wald
+  test of the difference.
 * The state-dependent results are shown for the slack state. The ZLB state is
   the same call with `state = :zlb`; it has not been compared with the
-  published output. Anderson–Rubin confidence sets, which the paper uses where
-  the instrument is weak, are not implemented.
+  published output.
 * `biascorrect` and `varbootstrap` reject state-dependent projections: both
   rest on a linear VAR.

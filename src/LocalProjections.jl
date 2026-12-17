@@ -10,6 +10,7 @@ export biascorrect, BiasCorrectedLP
 export varbootstrap, LPBootstrap
 export fevd, LPFEVD, fevdbootstrap, FEVDBootstrap, FEVDSummary
 export jointvcov, jointtest, JointTest, supt_critical_value
+export arconfint, ARConfidenceSet, artest, ARTest
 export implicitshock, implicitfevd, ImplicitFEVD
 export irfplot, irfplot!
 public CumulTerm, LeadTerm, AnchorTerm, LongDiffTerm, DiffTerm, critical_value
@@ -1766,6 +1767,7 @@ include("fevd_summary.jl")
 include("fevd_plotting.jl")
 include("joint.jl")
 include("implicit.jl")
+include("andersonrubin.jl")
 
 # ============================================================================
 # Shared methods for LocalProjection and LocalProjectionIV
@@ -2014,7 +2016,10 @@ Student-``t_B`` quantile (see [`ewc_bandwidth`](@ref)).
 
 `bands = :supt` makes the bounds a sup-t simultaneous band, which covers the whole
 response with probability `level` (see [`supt_critical_value`](@ref)); the default
-`:pointwise` covers each horizon separately.
+`:pointwise` covers each horizon separately. For IV projections, `bands = :ar` and
+`bands = :arlm` give the bounds of the Anderson–Rubin confidence sets, which stay valid
+with weak instruments (see [`arconfint`](@ref), which also shows the sets that are not
+intervals).
 """
 function summarize(
         lp::AbstractLocalProjection;
@@ -2066,7 +2071,9 @@ Bands use the estimator stored in `lp`; passing `estimator` plots
 `coverage = levels` and `normalization` (see [`summarize`](@ref)). The figure is drawn
 by MacroEconometricTools' `irfplot` for that object, which receives the remaining keywords (`bandcolor`, `bandalpha`, `linecolor`,
 `linewidth`, `drawzero`, `xtickstep`, `title`, `size`, ...). `bands = :supt` draws
-sup-t simultaneous bands instead of pointwise ones (see [`supt_critical_value`](@ref)).
+sup-t simultaneous bands instead of pointwise ones (see [`supt_critical_value`](@ref)),
+and `bands = :ar` or `:arlm` the Anderson–Rubin bands of an IV projection (see
+[`arconfint`](@ref)), which are not drawn at a horizon where the set is unbounded.
 
 With Plots.jl, `plot(lp; term, levels, normalization)` and
 `plot(lp, estimator; term, levels, normalization)` draw the same object with
@@ -2158,7 +2165,9 @@ diagnostics are included in metadata.
   projections, `UnitStd()` with delta-method bands (see [`summarize`](@ref)). The
   metadata record it with the shock size (`shocksize`, 1 or [`shockstd`](@ref)).
 - `bands=:pointwise`: `:supt` for sup-t simultaneous bands (see
-  [`supt_critical_value`](@ref)); the metadata then records `bands = :supt`
+  [`supt_critical_value`](@ref)), `:ar` or `:arlm` for the Anderson–Rubin bands of an
+  IV projection ([`arconfint`](@ref): infinite bounds where the set is unbounded, `NaN`
+  where it is empty); the metadata then record `bands`
 
 # Returns
 - `LocalProjectionIRFResult`: MET-compatible IRF result with AxisArray data
@@ -2231,7 +2240,8 @@ critical_value(estimator::EWC, level::Real) = quantile(TDist(_ewc_B(estimator)),
 # Response path, standard errors and confidence bands for `term` under `normalization`
 # at each level in `coverage`, using the covariance estimator stored in `lp` and its
 # critical values (`critical_value`), or the sup-t critical value with `bands = :supt`
-# (`_band_critical_values`). Every confidence bound the package reports (`summarize`,
+# (`_band_critical_values`), or the Anderson–Rubin sets with `bands = :ar` / `:arlm`
+# (`_ar_bounds`). Every confidence bound the package reports (`summarize`,
 # `as_irf_result`, the plots) is computed here. With `diagnostics = true`, IV results
 # also carry the first-stage regressions per horizon.
 function _irf_result(
@@ -2247,15 +2257,21 @@ function _irf_result(
         Axis{:shock}([term]),
         Axis{:horizon}(0:lp.horizon)
     )
-    z = _band_critical_values(lp, term, levels, bands, normalization)
-    lower = [cube(beta .- zc .* se) for zc in z]
-    upper = [cube(beta .+ zc .* se) for zc in z]
+    if bands === :ar || bands === :arlm
+        # Anderson–Rubin sets, which are not `coef ± c * se` (`src/andersonrubin.jl`)
+        bounds = _ar_bounds(lp, term, levels, bands === :ar ? :wald : :lm)
+        lower, upper = [cube(first(b)) for b in bounds], [cube(last(b)) for b in bounds]
+    else
+        z = _band_critical_values(lp, term, levels, bands, normalization)
+        lower = [cube(beta .- zc .* se) for zc in z]
+        upper = [cube(beta .+ zc .* se) for zc in z]
+    end
 
     meta = (;
         horizon = lp.horizon, formula = lp.base_formula, term, normalization, shocksize,
     )
     lp isa BiasCorrectedLP && (meta = (meta..., bias_corrected = true))
-    bands === :supt && (meta = (meta..., bands = :supt))
+    bands === :pointwise || (meta = (; meta..., bands))
     if diagnostics && lp isa LocalProjectionIV
         meta = (meta..., is_iv = true, first_stage = [first_stage(lp, h) for h in 0:lp.horizon])
     end

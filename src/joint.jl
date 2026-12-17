@@ -497,7 +497,7 @@ function _band_critical_values(
     est = _vcov_estimator(lp)
     bands === :pointwise && return [critical_value(est, c) for c in levels]
     bands === :supt || throw(
-        ArgumentError("`bands` must be :pointwise or :supt (got $(repr(bands)))")
+        ArgumentError("`bands` must be :pointwise, :supt, :ar or :arlm (got $(repr(bands)))")
     )
     hs = _joint_default_horizons(lp, term, normalization)
     R, est = _joint_correlation(lp, term, hs, normalization)

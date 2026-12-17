@@ -109,6 +109,18 @@ weakivtest(::LocalProjectionIV, ::Int)
 weakivtest(::LocalProjectionIV)
 ```
 
+Anderson–Rubin tests and confidence sets for the coefficient of the instrumented
+regressor, valid whatever the strength of the instruments (`summarize`, `plot`,
+`irfplot` and `as_irf_result` take `bands = :ar` and `bands = :arlm`); see the
+[inference tutorial](tutorials/inference.md).
+
+```@docs
+arconfint
+ARConfidenceSet
+artest
+ARTest
+```
+
 ## Result types
 
 ```@docs
@@ -144,7 +156,8 @@ the plotting methods of MacroEconometricTools.jl. With Plots.jl:
 `plot(lp; term, levels)`, `plot(lp, estimator; term, levels)`,
 `plot(b::LPBootstrap; levels, method)`, `plot(f::LPFEVD; levels, prewhiten)` and
 `plot(b::FEVDBootstrap; levels, band, biascorrected, prewhiten)` and `plot(f::ImplicitFEVD)`;
-`bands = :supt` gives simultaneous bands for projections. The Makie
+`bands = :supt` gives simultaneous bands for projections, and `bands = :ar` or
+`:arlm` Anderson–Rubin bands for IV projections. The Makie
 functions `irfplot` and `irfplot!` are re-exported from MacroEconometricTools.jl and
 need a Makie backend.
 

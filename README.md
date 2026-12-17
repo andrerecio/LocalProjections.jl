@@ -430,6 +430,36 @@ estimators do not provide. Where an instrument equals its endogenous regressor
 exogenous, 2SLS is OLS, and there is no first stage to test: `weakivtest(result, h)`
 throws at that horizon and `weakivtest(result)` returns `nothing` there.
 
+### Anderson–Rubin confidence sets
+
+When the instrument is weak the band `coef ± c·se` undercovers. `arconfint`
+inverts the Anderson–Rubin test at every horizon: `b` is in the set when the
+instruments do not explain `y[t+h] − b·x[t]` given the controls, which is valid
+whatever the strength of the first stage (Stock and Watson 2018 recommend it for
+local projections with an external instrument).
+
+```julia
+iv = result + vcov(Bartlett{NeweyWest}())
+arconfint(iv; level = 0.90)                    # one set per horizon
+artest(iv; value = 1)                          # H0: coefficient = 1, by horizon
+summarize(iv; level = 0.90, bands = :ar)       # the sets as a band
+plot(iv; levels = [0.90], bands = :ar)
+arconfint(iv; level = 0.90, variant = :lm)     # score form, Stata's `weakiv`
+```
+
+The sets are computed exactly, not on a grid, and need not be intervals: a set is
+bounded only when the instruments are significant in the first stage at the same
+level, and is otherwise the whole line or everything outside an interval (`shape`
+is `:line` or `:rays`; a band then has infinite bounds). With several instruments
+the test has as many degrees of freedom and the set can be empty. The default
+`variant = :wald` is the Wald statistic of the instruments in the regression of
+`y[t+h] − b·x[t]` on controls and instruments (`ivreg2`'s "Anderson–Rubin Wald
+test" up to the factor `n/(n−K)`); `variant = :lm` (`bands = :arlm`) is the score
+form of Stata's `weakiv`. Both match Stata to about `1e-11` on the Ramey–Zubairy
+regressions below with a fixed bandwidth. One endogenous regressor; any IV
+estimator, panels, `fe()`, `state` (one regime's coefficient), and HC, kernel
+HAC, `EWC(B)`, cluster and Driscoll–Kraay estimators.
+
 ## Worked example: Ramey–Zubairy (2018)
 
 ![Ramey–Zubairy replication](docs/src/assets/ramey_zubairy_replication.png)
@@ -477,6 +507,9 @@ summarize(mult, Bartlett{NeweyWest}(); level = 0.90)
 
 # Weak-instrument diagnostic at the two-year horizon
 weakivtest(mult + vcov(Bartlett{NeweyWest}()), 8)
+
+# Anderson–Rubin sets, valid with a weak instrument
+arconfint(mult, Bartlett{NeweyWest}(); level = 0.90)
 ```
 
 The two-year multiplier is **0.67** for the military-news shock and **0.41**
@@ -484,7 +517,10 @@ for Blanchard–Perotti, below one as in the paper. The estimation samples match
 Stata's exactly, and every point estimate lands within 0.19 published standard
 errors of the authors' value. The news instrument never clears the Montiel
 Olea–Pflueger 5% critical value (the effective *F* peaks at 19.6 at five
-quarters), and Blanchard–Perotti falls below it from horizon 11 on.
+quarters), and Blanchard–Perotti falls below it from horizon 11 on. The 90%
+Anderson–Rubin set of the news multiplier is [0.85, 2.20] on impact, against a
+usual band of [0.77, 1.84], and [0.58, 0.81] at two years, against [0.57, 0.77]:
+the multiplier stays below one.
 
 Standard errors, confidence bands and the weak-instrument test all use the
 automatic Newey–West bandwidth, and so does the figure, which
